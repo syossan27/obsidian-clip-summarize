@@ -97,50 +97,59 @@ export class SummarizeError extends Error {
   }
 }
 
+// Define a type for the error parameter to handle various error formats from external APIs
+interface APIError extends Error {
+  status?: number;
+  code?: string;
+  error?: {
+    message?: string;
+  };
+}
+
 // Map OpenAI error to error code and details
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
 export function mapOpenAIError(
-  error: any,
+  error: unknown,
   lang: Language = 'en'
 ): { code: ErrorCode; details: string } {
+  const apiError = error as APIError;
   let code: ErrorCode;
   let details = '';
 
   const errorDetails = t(lang).errorDetails;
-  const errorMessage = error?.message || error?.error?.message || '';
-  const errorString = String(error).toLowerCase();
+  const errorMessage = apiError.message || apiError.error?.message || '';
+  const errorString = String(apiError).toLowerCase();
 
   // Check for connection error
   if (
     errorMessage.toLowerCase().includes('connection') ||
     errorString.includes('connection') ||
-    error?.code === 'ECONNRESET' ||
-    error?.code === 'ECONNREFUSED' ||
-    error?.code === 'ENOTFOUND'
+    apiError.code === 'ECONNRESET' ||
+    apiError.code === 'ECONNREFUSED' ||
+    apiError.code === 'ENOTFOUND'
   ) {
     code = ErrorCode.API_CONNECTION_ERROR;
-    if (error?.code === 'ENOTFOUND') {
+    if (apiError.code === 'ENOTFOUND') {
       details = errorDetails.dnsError;
-    } else if (error?.code === 'ECONNREFUSED') {
+    } else if (apiError.code === 'ECONNREFUSED') {
       details = errorDetails.connectionRefused;
-    } else if (error?.code === 'ECONNRESET') {
+    } else if (apiError.code === 'ECONNRESET') {
       details = errorDetails.connectionReset;
     } else {
       details = errorMessage || errorDetails.failedToConnect;
     }
-  } else if (error?.status === 401) {
+  } else if (apiError.status === 401) {
     code = ErrorCode.API_AUTHENTICATION_ERROR;
     details = errorDetails.invalidApiKey;
-  } else if (error?.status === 429) {
+  } else if (apiError.status === 429) {
     code = ErrorCode.API_RATE_LIMIT;
     details = errorDetails.rateLimitWait;
-  } else if (error?.status === 400) {
+  } else if (apiError.status === 400) {
     code = ErrorCode.API_INVALID_REQUEST;
     details = errorMessage || errorDetails.checkRequestParams;
-  } else if (error?.status === 500 || error?.status === 502 || error?.status === 503) {
+  } else if (apiError.status === 500 || apiError.status === 502 || apiError.status === 503) {
     code = ErrorCode.API_REQUEST_FAILED;
-    details = `${errorDetails.openaiServerError} (${error.status})`;
-  } else if (error?.code === 'ETIMEDOUT' || error?.code === 'ECONNABORTED') {
+    details = `${errorDetails.openaiServerError} (${apiError.status})`;
+  } else if (apiError.code === 'ETIMEDOUT' || apiError.code === 'ECONNABORTED') {
     code = ErrorCode.API_TIMEOUT;
     details = errorDetails.requestTimedOut;
   } else if (errorString.includes('network') || errorString.includes('fetch')) {
@@ -152,10 +161,9 @@ export function mapOpenAIError(
     if (errorMessage) {
       details = errorMessage;
     } else {
-      details = String(error);
+      details = String(apiError);
     }
   }
 
   return { code, details };
 }
-/* eslint-enable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */

@@ -1,6 +1,7 @@
 import { App, PluginSettingTab, Setting } from 'obsidian';
 import type ClipSummarizePlugin from './main';
 import { t } from './i18n';
+import type { Language } from './types';
 
 export class ClipSummarizeSettingTab extends PluginSettingTab {
   plugin: ClipSummarizePlugin;
@@ -20,7 +21,7 @@ export class ClipSummarizeSettingTab extends PluginSettingTab {
 
     containerEl.empty();
 
-    containerEl.createEl('h2', { text: 'Clip Summarize Settings' });
+    new Setting(containerEl).setName('Clip Summarize settings').setHeading();
 
     // Language setting
     new Setting(containerEl)
@@ -45,8 +46,7 @@ export class ClipSummarizeSettingTab extends PluginSettingTab {
           .addOption('pl', 'Polski')
           .setValue(this.plugin.settings.language)
           .onChange(async (value) => {
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-explicit-any
-            this.plugin.settings.language = value as any;
+            this.plugin.settings.language = value as Language;
             await this.plugin.saveSettings();
             this.display(); // Refresh the settings UI
           })
@@ -140,7 +140,8 @@ export class ClipSummarizeSettingTab extends PluginSettingTab {
       );
 
     // Usage section
-    containerEl.createEl('h3', { text: 'Usage' });
+    new Setting(containerEl).setName('Usage').setHeading();
+
     const usageEl = containerEl.createEl('div', {
       cls: 'setting-item-description'
     });

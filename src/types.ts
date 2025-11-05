@@ -34,3 +34,32 @@ export const DEFAULT_SETTINGS: ClipSummarizeSettings = {
   summaryLength: 'medium',
   language: 'en'
 };
+
+// OpenAI API response types
+export interface OpenAIError {
+  message: string;
+  type?: string;
+  code?: string;
+}
+
+export interface OpenAIErrorResponse {
+  error: OpenAIError;
+}
+
+export interface OpenAIMessage {
+  role: string;
+  content: string;
+}
+
+export interface OpenAIChoice {
+  message: OpenAIMessage;
+  finish_reason?: string;
+  index?: number;
+}
+
+export interface OpenAIResponse {
+  choices: OpenAIChoice[];
+  id?: string;
+  model?: string;
+  created?: number;
+}

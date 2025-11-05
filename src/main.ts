@@ -1,6 +1,11 @@
 import { Plugin, TFile, Notice, requestUrl } from 'obsidian';
 import { ClipSummarizeSettingTab } from './settings';
-import { ClipSummarizeSettings, DEFAULT_SETTINGS } from './types';
+import {
+  ClipSummarizeSettings,
+  DEFAULT_SETTINGS,
+  OpenAIErrorResponse,
+  OpenAIResponse
+} from './types';
 import { ErrorCode, SummarizeError, mapOpenAIError } from './errors';
 import { t } from './i18n';
 
@@ -180,20 +185,17 @@ export default class ClipSummarizePlugin extends Plugin {
       });
 
       if (response.status !== 200) {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        const errorData = response.json;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access
-        const error: any = new Error(errorData.error?.message || `HTTP ${response.status}`);
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+        const errorData = response.json as OpenAIErrorResponse;
+        const error = new Error(errorData.error?.message || `HTTP ${response.status}`) as Error & {
+          status: number;
+          error: OpenAIErrorResponse['error'];
+        };
         error.status = response.status;
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
         error.error = errorData.error;
         throw error;
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const data = response.json;
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access
+      const data = response.json as OpenAIResponse;
       return data.choices[0]?.message?.content || '';
     } catch (error) {
       // Map OpenAI error to appropriate error code and details
