@@ -4,6 +4,32 @@ import { ClipSummarizeSettings, DEFAULT_SETTINGS } from './types';
 import { ErrorCode, SummarizeError, mapOpenAIError } from './errors';
 import { t } from './i18n';
 
+// OpenAI APIレスポンスの型定義
+interface OpenAIResponse {
+  choices: Array<{
+    message: {
+      content: string;
+    };
+  }>;
+}
+
+// OpenAI APIエラーレスポンスの型定義
+interface OpenAIErrorResponse {
+  error?: {
+    message?: string;
+    code?: string;
+  };
+}
+
+// エラー情報を持つカスタムエラー型
+interface ApiError extends Error {
+  status?: number;
+  error?: {
+    message?: string;
+    code?: string;
+  };
+}
+
 export default class ClipSummarizePlugin extends Plugin {
   settings: ClipSummarizeSettings;
 
@@ -155,6 +181,22 @@ export default class ClipSummarizePlugin extends Plugin {
       .replace('{content}', content);
 
     try {
+      const requestBody = {
+        model: this.settings.model,
+        messages: [
+          {
+            role: 'system',
+            content: messages.prompts.systemPrompt
+          },
+          {
+            role: 'user',
+            content: prompt
+          }
+        ],
+        temperature: 0.3,
+        max_tokens: 1000
+      };
+
       const response = await requestUrl({
         url: 'https://api.openai.com/v1/chat/completions',
         method: 'POST',
@@ -162,38 +204,19 @@ export default class ClipSummarizePlugin extends Plugin {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.settings.openaiApiKey}`
         },
-        body: JSON.stringify({
-          model: this.settings.model,
-          messages: [
-            {
-              role: 'system',
-              content: messages.prompts.systemPrompt
-            },
-            {
-              role: 'user',
-              content: prompt
-            }
-          ],
-          temperature: 0.3,
-          max_tokens: 1000
-        })
+        body: JSON.stringify(requestBody),
+        throw: false
       });
 
       if (response.status !== 200) {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        const errorData = response.json;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access
-        const error: any = new Error(errorData.error?.message || `HTTP ${response.status}`);
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+        const errorData = response.json as OpenAIErrorResponse;
+        const error: ApiError = new Error(errorData?.error?.message || `HTTP ${response.status}`);
         error.status = response.status;
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
-        error.error = errorData.error;
+        error.error = errorData?.error;
         throw error;
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-      const data = response.json;
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access
+      const data = response.json as OpenAIResponse;
       return data.choices[0]?.message?.content || '';
     } catch (error) {
       // Map OpenAI error to appropriate error code and details

@@ -97,50 +97,104 @@ export class SummarizeError extends Error {
   }
 }
 
-// Map OpenAI error to error code and details
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
+// APIエラーオブジェクトの型定義
+interface ApiErrorLike {
+  message?: string;
+  code?: string;
+  status?: number;
+  error?: {
+    message?: string;
+    code?: string;
+  };
+}
+
+// unknownからエラー情報を安全に抽出するヘルパー関数
+function extractErrorInfo(error: unknown): ApiErrorLike {
+  if (error === null || error === undefined) {
+    return {};
+  }
+
+  if (typeof error === 'object') {
+    const obj = error as Record<string, unknown>;
+    const result: ApiErrorLike = {};
+
+    if (typeof obj['message'] === 'string') {
+      result.message = obj['message'];
+    }
+    if (typeof obj['code'] === 'string') {
+      result.code = obj['code'];
+    }
+    if (typeof obj['status'] === 'number') {
+      result.status = obj['status'];
+    }
+    if (typeof obj['error'] === 'object' && obj['error'] !== null) {
+      const errorObj = obj['error'] as Record<string, unknown>;
+      result.error = {
+        message: typeof errorObj['message'] === 'string' ? errorObj['message'] : undefined,
+        code: typeof errorObj['code'] === 'string' ? errorObj['code'] : undefined
+      };
+    }
+
+    return result;
+  }
+
+  return {};
+}
+
+// OpenAIエラーをエラーコードと詳細にマッピング
 export function mapOpenAIError(
-  error: any,
+  error: unknown,
   lang: Language = 'en'
 ): { code: ErrorCode; details: string } {
   let code: ErrorCode;
   let details = '';
 
   const errorDetails = t(lang).errorDetails;
-  const errorMessage = error?.message || error?.error?.message || '';
+  const errorInfo = extractErrorInfo(error);
+  const errorMessage = errorInfo.message || errorInfo.error?.message || '';
   const errorString = String(error).toLowerCase();
 
-  // Check for connection error
+  // 接続エラーのチェック
   if (
     errorMessage.toLowerCase().includes('connection') ||
     errorString.includes('connection') ||
-    error?.code === 'ECONNRESET' ||
-    error?.code === 'ECONNREFUSED' ||
-    error?.code === 'ENOTFOUND'
+    errorInfo.code === 'ECONNRESET' ||
+    errorInfo.code === 'ECONNREFUSED' ||
+    errorInfo.code === 'ENOTFOUND'
   ) {
     code = ErrorCode.API_CONNECTION_ERROR;
-    if (error?.code === 'ENOTFOUND') {
+    if (errorInfo.code === 'ENOTFOUND') {
       details = errorDetails.dnsError;
-    } else if (error?.code === 'ECONNREFUSED') {
+    } else if (errorInfo.code === 'ECONNREFUSED') {
       details = errorDetails.connectionRefused;
-    } else if (error?.code === 'ECONNRESET') {
+    } else if (errorInfo.code === 'ECONNRESET') {
       details = errorDetails.connectionReset;
     } else {
       details = errorMessage || errorDetails.failedToConnect;
     }
-  } else if (error?.status === 401) {
+  } else if (errorInfo.status === 401) {
     code = ErrorCode.API_AUTHENTICATION_ERROR;
     details = errorDetails.invalidApiKey;
-  } else if (error?.status === 429) {
+  } else if (errorInfo.status === 429) {
     code = ErrorCode.API_RATE_LIMIT;
     details = errorDetails.rateLimitWait;
-  } else if (error?.status === 400) {
-    code = ErrorCode.API_INVALID_REQUEST;
-    details = errorMessage || errorDetails.checkRequestParams;
-  } else if (error?.status === 500 || error?.status === 502 || error?.status === 503) {
+  } else if (errorInfo.status === 400) {
+    // コンテキスト長超過エラーのチェック
+    if (
+      errorMessage.toLowerCase().includes('context length') ||
+      errorMessage.toLowerCase().includes('maximum context') ||
+      errorInfo.error?.code === 'context_length_exceeded'
+    ) {
+      code = ErrorCode.CONTENT_TOO_LONG;
+      details = errorMessage || errorDetails.checkRequestParams;
+    } else {
+      code = ErrorCode.API_INVALID_REQUEST;
+      details = errorMessage || errorDetails.checkRequestParams;
+    }
+  } else if (errorInfo.status === 500 || errorInfo.status === 502 || errorInfo.status === 503) {
     code = ErrorCode.API_REQUEST_FAILED;
-    details = `${errorDetails.openaiServerError} (${error.status})`;
-  } else if (error?.code === 'ETIMEDOUT' || error?.code === 'ECONNABORTED') {
+    details = `${errorDetails.openaiServerError} (${errorInfo.status})`;
+  } else if (errorInfo.code === 'ETIMEDOUT' || errorInfo.code === 'ECONNABORTED') {
     code = ErrorCode.API_TIMEOUT;
     details = errorDetails.requestTimedOut;
   } else if (errorString.includes('network') || errorString.includes('fetch')) {
@@ -148,7 +202,7 @@ export function mapOpenAIError(
     details = errorMessage || errorDetails.networkError;
   } else {
     code = ErrorCode.API_REQUEST_FAILED;
-    // Get error details
+    // エラー詳細を取得
     if (errorMessage) {
       details = errorMessage;
     } else {
@@ -158,4 +212,3 @@ export function mapOpenAIError(
 
   return { code, details };
 }
-/* eslint-enable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
