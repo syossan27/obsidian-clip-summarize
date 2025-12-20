@@ -1,6 +1,7 @@
 import { App, PluginSettingTab, Setting } from 'obsidian';
 import type ClipSummarizePlugin from './main';
 import { t } from './i18n';
+import type { Language } from './types';
 
 export class ClipSummarizeSettingTab extends PluginSettingTab {
   plugin: ClipSummarizePlugin;
@@ -20,7 +21,7 @@ export class ClipSummarizeSettingTab extends PluginSettingTab {
 
     containerEl.empty();
 
-    containerEl.createEl('h2', { text: 'Clip Summarize Settings' });
+    new Setting(containerEl).setName('Clip summarize settings').setHeading();
 
     // Language setting
     new Setting(containerEl)
@@ -45,10 +46,9 @@ export class ClipSummarizeSettingTab extends PluginSettingTab {
           .addOption('pl', 'Polski')
           .setValue(this.plugin.settings.language)
           .onChange(async (value) => {
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-explicit-any
-            this.plugin.settings.language = value as any;
+            this.plugin.settings.language = value as Language;
             await this.plugin.saveSettings();
-            this.display(); // Refresh the settings UI
+            this.display(); // UIを更新
           })
       );
 
@@ -72,7 +72,10 @@ export class ClipSummarizeSettingTab extends PluginSettingTab {
       .setDesc(messages.settings.modelDesc)
       .addDropdown((dropdown) =>
         dropdown
-          .addOption('gpt-4-turbo-preview', 'GPT-4 Turbo')
+          .addOption('gpt-4o', 'GPT-4o')
+          .addOption('gpt-4o-mini', 'GPT-4o Mini')
+          .addOption('gpt-4-turbo', 'GPT-4 Turbo')
+          .addOption('gpt-4-turbo-preview', 'GPT-4 Turbo Preview')
           .addOption('gpt-4', 'GPT-4')
           .addOption('gpt-3.5-turbo', 'GPT-3.5 Turbo')
           .setValue(this.plugin.settings.model)
@@ -139,8 +142,8 @@ export class ClipSummarizeSettingTab extends PluginSettingTab {
           })
       );
 
-    // Usage section
-    containerEl.createEl('h3', { text: 'Usage' });
+    // 使い方セクション
+    new Setting(containerEl).setName('Usage').setHeading();
     const usageEl = containerEl.createEl('div', {
       cls: 'setting-item-description'
     });
@@ -151,7 +154,7 @@ export class ClipSummarizeSettingTab extends PluginSettingTab {
     const li1 = ul.createEl('li');
     li1.createEl('strong', { text: 'Auto-summarize' });
     li1.appendText(
-      ': Summaries are automatically generated when you save articles with Web Clipper'
+      ': Summaries are automatically generated when you save articles with web clipper'
     );
 
     const li2 = ul.createEl('li');
@@ -164,7 +167,7 @@ export class ClipSummarizeSettingTab extends PluginSettingTab {
 
     const noteP = usageEl.createEl('p');
     const noteEm = noteP.createEl('em');
-    noteEm.appendText('Note: Using the OpenAI API incurs costs. See the ');
+    noteEm.appendText('Note: using the OpenAI API incurs costs. See the ');
     noteEm.createEl('a', {
       text: 'OpenAI pricing page',
       href: 'https://openai.com/pricing'
